@@ -18,7 +18,7 @@ import (
 	"px/internal/tui"
 )
 
-const version = "0.1.8"
+const version = "0.2.0"
 
 const (
 	colorMauve  = "\x1b[38;2;198;160;246m"

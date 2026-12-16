@@ -52,7 +52,8 @@ Everything lives in `~/.config/px/config.json` or `/root/.config/px/config.json`
 | `port` | `17890` | Mixed HTTP and SOCKS listener port |
 | `delay_url` | `http://www.gstatic.com/generate_204` | Latency test target |
 | `chart_width` | `50` | Traffic chart width in cells, 20 to 200 |
-| `chart_symbols` | `block` | Chart glyphs, `block` for one solid sample per cell or `braille` for two dot samples |
+| `chart_symbols` | `braille` | Chart glyphs, `braille` for two dot samples per cell or `block` for one solid sample |
+| `chart_scope` | `proxy` | Chart traffic, `proxy` for the connections a proxy carries or `all` for every connection |
 | `lang` | `en` | UI language, `en` or `zh` |
 | `sort` | `0` | Node sort order, `0` region and `1` config order |
 | `align` | `false` | Aligned node columns |
@@ -72,6 +73,7 @@ Defaults below. Every action takes a list of keys and each key may carry `ctrl+`
 | `?` | Help page |
 | `tab`, `1`, `2` | Cycle or jump to a page |
 | `enter`, `space` | Toggle kernel on Home, switch node in Profiles |
+| `p` | Switch the two Home charts between proxied traffic and all traffic |
 | `k` `w` `up` / `j` `s` `down` | Move |
 | `l` `d` `right` / `h` `a` `left` | Enter or leave a profile |
 | `n` / `r` / `x` | Add, sync or delete a profile |
@@ -94,7 +96,7 @@ Action names:
 | Section | Actions |
 | --- | --- |
 | `global` | `Quit` `ShowHelp` `CyclePages` `SwitchToHome` `SwitchToLibrary` |
-| `home` | `ToggleKernel` |
+| `home` | `ToggleKernel` `ToggleTraffic` |
 | `library` | `NavUp` `NavDown` `NavEnterDir` `NavExitDir` `SelectNode` `AddProfile` `SyncProfile` `DeleteProfile` `Sort` `Delay` `Align` |
 | `input` | `ConfirmInput` `EscapeInput` `InputBackspace` `CursorLeft` `CursorRight` |
 

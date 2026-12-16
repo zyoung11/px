@@ -52,7 +52,8 @@ go build -ldflags="-s -w" .
 | `port` | `17890` | 混合 HTTP 与 SOCKS 监听端口 |
 | `delay_url` | `http://www.gstatic.com/generate_204` | 延迟测试目标 |
 | `chart_width` | `50` | 流量图表宽度，20 至 200（含） |
-| `chart_symbols` | `block` | 图表字符，`block` 每格 1 个实心采样点，`braille` 每格 2 个点阵采样点 |
+| `chart_symbols` | `braille` | 图表字符，`braille` 每格 2 个点阵采样点，`block` 每格 1 个实心采样点 |
+| `chart_scope` | `proxy` | 图表流量，`proxy` 只算走代理的连接，`all` 算全部连接 |
 | `lang` | `en` | 界面语言，`en` 或 `zh` |
 | `sort` | `0` | 节点排序，`0` 按地区，`1` 配置顺序 |
 | `align` | `false` | 节点列对齐 |
@@ -72,6 +73,7 @@ go build -ldflags="-s -w" .
 | `?` | 帮助页 |
 | `tab`、`1`、`2` | 循环或直达页面 |
 | `enter`、`space` | 首页开关内核，配置页切换节点 |
+| `p` | 首页两张图切换代理流量和全部流量 |
 | `k` `w` `up` / `j` `s` `down` | 移动 |
 | `l` `d` `right` / `h` `a` `left` | 进出配置 |
 | `n` / `r` / `x` | 添加、同步、删除配置 |
@@ -94,7 +96,7 @@ go build -ldflags="-s -w" .
 | 分组 | 动作 |
 | --- | --- |
 | `global` | `Quit` `ShowHelp` `CyclePages` `SwitchToHome` `SwitchToLibrary` |
-| `home` | `ToggleKernel` |
+| `home` | `ToggleKernel` `ToggleTraffic` |
 | `library` | `NavUp` `NavDown` `NavEnterDir` `NavExitDir` `SelectNode` `AddProfile` `SyncProfile` `DeleteProfile` `Sort` `Delay` `Align` |
 | `input` | `ConfirmInput` `EscapeInput` `InputBackspace` `CursorLeft` `CursorRight` |
 

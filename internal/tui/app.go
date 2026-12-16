@@ -393,10 +393,11 @@ func fetchStatus() (ipc.Status, error) {
 	return status, err
 }
 
-// fetchTraffic asks the daemon for the recorded traffic history.
-func fetchTraffic() (traffic.Snapshot, error) {
+// fetchTraffic asks the daemon for the recorded traffic history, limit setting
+// the number of newest samples to send and a limit of 0 keeping all of them.
+func fetchTraffic(limit int) (traffic.Snapshot, error) {
 	var snap traffic.Snapshot
-	resp, err := ipc.Command(ipc.Request{Command: ipc.CmdTraffic})
+	resp, err := ipc.Command(ipc.Request{Command: ipc.CmdTraffic, Params: map[string]string{"limit": itoa(limit)}})
 	if err != nil {
 		return snap, err
 	}

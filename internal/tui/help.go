@@ -25,7 +25,7 @@ var helpDescriptions = map[string][2]string{
 	"Global.SwitchToLibrary": {"Switch to the Library page", "切换到媒体库页面"},
 
 	"Home.ToggleKernel":  {"Toggle kernel and TUN", "开关内核与 TUN"},
-	"Home.ToggleTraffic": {"Toggle the chart traffic scope", "切换图表流量范围"},
+	"Home.ToggleTraffic": {"Toggle traffic scope", "切换图表流量范围"},
 
 	"Library.NavUp":          {"Navigate up", "向上导航"},
 	"Library.NavDown":        {"Navigate down", "向下导航"},

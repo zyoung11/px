@@ -30,9 +30,9 @@ const (
 )
 
 // DefaultChartSymbols is the symbol set the charts draw with when the JSON
-// omits it. Block is the default because a traffic chart is mostly short
-// bursts, and a braille dot column reads as a hairline for one burst.
-const DefaultChartSymbols = ChartBlock
+// omits it. Braille is the default because it packs twice the samples and four
+// times the vertical levels of one block cell.
+const DefaultChartSymbols = ChartBraille
 
 // Chart scopes name the traffic the charts draw. Proxy counts only the
 // connections a proxy carries, all counts every connection.

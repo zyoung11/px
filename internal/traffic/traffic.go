@@ -52,10 +52,11 @@ type liveConn struct {
 	direct bool
 }
 
-// Sampler records the throughput of proxied connections on a fixed step from
-// the moment it starts, so a chart always has history ready when a client
-// asks. It reads the kernel connection table instead of an interface counter,
-// so traffic that goes out directly stays out.
+// Sampler records the throughput of both scopes on a fixed step from the
+// moment it starts, so a chart always has history ready when a client asks. It
+// reads the kernel connection table instead of an interface counter, so the
+// two scopes split by the chain a connection took rather than by the traffic
+// an interface carried.
 type Sampler struct {
 	mu        sync.Mutex
 	samples   []Sample
@@ -73,12 +74,18 @@ func New(ctx context.Context) *Sampler {
 	return s
 }
 
-// Snapshot returns a copy of the recorded history and the totals.
-func (s *Sampler) Snapshot() Snapshot {
+// Snapshot returns a copy of the recorded history and the totals, limit
+// trimming the history to its newest samples and a limit of 0 or less keeping
+// all of them.
+func (s *Sampler) Snapshot(limit int) Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	samples := s.samples
+	if limit > 0 && len(samples) > limit {
+		samples = samples[len(samples)-limit:]
+	}
 	return Snapshot{
-		Samples:      append([]Sample(nil), s.samples...),
+		Samples:      append([]Sample(nil), samples...),
 		ProxyUpTotal: s.upTotal,
 		ProxyDownTot: s.downTotal,
 		AllUpTotal:   s.allUp,
@@ -104,9 +111,10 @@ func (s *Sampler) run(ctx context.Context) {
 	}
 }
 
-// sample diffs the cumulative byte count of every live connection against
-// the previous pass and keeps the part a proxied connection moved. A
-// connection of the first pass only sets its baseline.
+// sample diffs the cumulative byte count of every live connection against the
+// previous pass, puts every difference in the all scope and the part a proxy
+// carried in the proxy scope. A connection of the first pass only sets its
+// baseline.
 func (s *Sampler) sample() {
 	live := collect()
 	s.mu.Lock()

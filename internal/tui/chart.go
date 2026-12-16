@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"px/internal/state"
@@ -82,21 +83,55 @@ var (
 )
 
 // miniChart renders one history chart. Block draws one sample and two vertical
-// positions per cell, braille two samples and four dot positions per cell. The
-// scale comes from the samples the chart draws, so a peak outside the window
-// never flattens the bars inside it.
-func miniChart(data []float64, width, height int, symbols string) string {
-	if len(data) == 0 || width <= 0 || height <= 0 {
+// positions per cell, braille two samples and four dot positions per cell.
+// maxVal sets the scale the bars are measured against.
+func miniChart(data []float64, width, height int, symbols string, maxVal float64) string {
+	if len(data) == 0 || width <= 0 || height <= 0 || maxVal <= 0 {
 		return ""
 	}
 	perCell := cellSamples(symbols)
 	visible := visibleSamples(data, width*perCell)
-	maxVal := chartMax(visible)
 	fills := fillHeights(visible, maxVal, width*perCell, height*perCell)
 	if perCell == brailleSamplesPerCell {
 		return brailleChart(fills, width, height)
 	}
 	return blockChart(fills, width, height)
+}
+
+// chartPeak returns the scale one chart of this width asks for, the percentile
+// sample of the window rounded up to a readable value.
+func chartPeak(data []float64, width int, symbols string) float64 {
+	return roundScale(percentile(visibleSamples(data, width*cellSamples(symbols)), scaleRank))
+}
+
+// percentile returns the sample at the given rank of a series, a rank of 1
+// taking the largest one and a series shorter than one sample returning 0.
+func percentile(data []float64, rank float64) float64 {
+	if len(data) == 0 {
+		return 0
+	}
+	sorted := append([]float64(nil), data...)
+	slices.Sort(sorted)
+	return sorted[max(int(math.Ceil(rank*float64(len(sorted))))-1, 0)]
+}
+
+// roundScale rounds one throughput value up to a readable step and never below
+// two kilobytes per second.
+func roundScale(value float64) float64 {
+	value = max(value, 1024.0)
+	pow := math.Pow(10, math.Ceil(math.Log10(value))-1)
+	return math.Ceil(value/pow) * pow
+}
+
+// smoothScale moves a chart scale toward the target scale by a fraction of the
+// remaining gap each frame. The lag is what keeps one spike from
+// pinning the scale while it stays inside the window, and the first frame takes
+// the peak as it is so the chart is never drawn against a scale below the data.
+func smoothScale(current, peak float64) float64 {
+	if current <= 0 {
+		return peak
+	}
+	return current + (peak-current)*scaleRate
 }
 
 // cellSamples is the number of sample columns one cell of a chart carries.
@@ -234,15 +269,10 @@ func rampRGB(t float64) string {
 // rateSamples is the number of samples the rate label averages.
 const rateSamples = 4
 
-// chartMax returns the scale of a chart: the peak sample rounded up to a
-// readable value and never below one kilobyte per second.
-func chartMax(data []float64) float64 {
-	maxVal := 1024.0
-	for _, v := range data {
-		if v > maxVal {
-			maxVal = v
-		}
-	}
-	pow := math.Pow(10, math.Ceil(math.Log10(maxVal))-1)
-	return math.Ceil(maxVal/pow) * pow
-}
+// scaleRate is the fraction of the gap a chart scale closes toward the target
+// scale in one frame.
+const scaleRate = 0.3
+
+// scaleRank is the rank of the sample that sets the chart scale. Samples above
+// that rank stay out of the scale, so one burst cannot flatten the rest.
+const scaleRank = 0.95

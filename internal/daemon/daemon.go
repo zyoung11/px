@@ -142,7 +142,8 @@ func (d *Daemon) handle(req ipc.Request, report func(string)) ipc.Response {
 		defer d.mu.RUnlock()
 		return okResponse(d.status())
 	case ipc.CmdTraffic:
-		return okResponse(d.traffic.Snapshot())
+		limit, _ := strconv.Atoi(req.Params["limit"])
+		return okResponse(d.traffic.Snapshot(limit))
 	case ipc.CmdConnections:
 		return okResponse(d.connections())
 	case ipc.CmdNodes:

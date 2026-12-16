@@ -36,6 +36,9 @@ type Home struct {
 	nodes      ipc.NodesInfo
 	traffic    traffic.Snapshot
 	refreshing bool
+	upScale    float64
+	downScale  float64
+	need       int
 }
 
 // NewHome creates the Home page.
@@ -55,9 +58,10 @@ func (h *Home) refreshAsync() {
 		return
 	}
 	h.refreshing = true
+	limit := h.need
 	go func() {
 		status, err := fetchStatus()
-		snap, _ := fetchTraffic()
+		snap, _ := fetchTraffic(limit)
 		var nodes ipc.NodesInfo
 		if err == nil && status.Active != "" {
 			nodes, _ = fetchNodes(status.Active)
@@ -205,13 +209,17 @@ func (h *Home) View() {
 
 	h.drawStatus(&buf, boxX, top, blockW)
 	upload, download := h.chartLabels()
+	up, down := h.upSeries(), h.downSeries()
+	h.upScale = smoothScale(h.upScale, chartPeak(up, chartW-2, h.status.ChartSymbols))
+	h.downScale = smoothScale(h.downScale, chartPeak(down, chartW-2, h.status.ChartSymbols))
+	h.need = max(chartW-2, 0) * cellSamples(h.status.ChartSymbols)
 	chartTop := top + panelH + 1
 	if stacked {
-		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, upload, colUpload, h.upSeries())
-		h.drawPanel(&buf, boxX, chartTop+chartH+1, chartW, chartH, download, colDownload, h.downSeries())
+		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, upload, colUpload, up, h.upScale)
+		h.drawPanel(&buf, boxX, chartTop+chartH+1, chartW, chartH, download, colDownload, down, h.downScale)
 	} else {
-		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, upload, colUpload, h.upSeries())
-		h.drawPanel(&buf, boxX+chartW+1, chartTop, chartW, chartH, download, colDownload, h.downSeries())
+		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, upload, colUpload, up, h.upScale)
+		h.drawPanel(&buf, boxX+chartW+1, chartTop, chartW, chartH, download, colDownload, down, h.downScale)
 	}
 
 	hint := truncateStyled(h.footerLine(), w)
@@ -429,14 +437,14 @@ func (h *Home) drawTrafficRow(buf *strings.Builder, x, y, width, pad int, value 
 }
 
 // drawPanel renders one titled traffic chart inside a box.
-func (h *Home) drawPanel(buf *strings.Builder, x, top, width, height int, label, accent string, data []float64) {
+func (h *Home) drawPanel(buf *strings.Builder, x, top, width, height int, label, accent string, data []float64, maxVal float64) {
 	inner := width - 2
 	if inner < 8 || height < 4 {
 		return
 	}
 	current := recentRate(data)
 	drawBorderRow(buf, x, top, inner, accent+" "+label+" \x1b[0m", "┌", "┐")
-	chart := miniChart(data, inner, height-2, h.status.ChartSymbols)
+	chart := miniChart(data, inner, height-2, h.status.ChartSymbols, maxVal)
 	lines := strings.Split(chart, "\n")
 	for row := range height - 2 {
 		line := ""
