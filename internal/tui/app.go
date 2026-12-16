@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"time"
 
 	"px/internal/ipc"
@@ -302,9 +303,7 @@ func (a *App) mergeDelays(result map[string]map[string]uint16) {
 		if a.delays[profile] == nil {
 			a.delays[profile] = map[string]uint16{}
 		}
-		for node, ms := range nodes {
-			a.delays[profile][node] = ms
-		}
+		maps.Copy(a.delays[profile], nodes)
 	}
 }
 

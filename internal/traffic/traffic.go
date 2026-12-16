@@ -1,47 +1,65 @@
 package traffic
 
 import (
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
+	"context"
 	"sync"
 	"time"
+
+	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
-// Sample is one interval of interface throughput in bytes per second.
+// Sample is one second of proxied throughput in bytes. A connection the
+// kernel carries directly never contributes to it.
 type Sample struct {
-	Rx int64 `json:"rx"`
-	Tx int64 `json:"tx"`
+	Up   int64 `json:"up"`
+	Down int64 `json:"down"`
 }
 
-// Snapshot is one view of the recorded traffic history, oldest first.
+// Snapshot is one view of the recorded proxy traffic history, oldest first.
 type Snapshot struct {
-	Samples []Sample `json:"samples"`
-	RxTotal int64    `json:"rx_total"`
-	TxTotal int64    `json:"tx_total"`
+	Samples   []Sample `json:"samples"`
+	UpTotal   int64    `json:"up_total"`
+	DownTotal int64    `json:"down_total"`
 }
 
 // historyLen is the number of one second samples the sampler keeps.
 const historyLen = 600
 
-// Sampler records interface throughput once per second from the moment it
-// starts, so a chart always has history ready when a client asks.
-type Sampler struct {
-	mu      sync.Mutex
-	device  string
-	samples []Sample
-	rxTotal int64
-	txTotal int64
-	rxLast  int64
-	txLast  int64
-	seen    bool
+// directOutbound is the name the kernel gives the adapter that reaches a
+// destination without a proxy.
+const directOutbound = "DIRECT"
+
+// counter is the cumulative byte count of one live connection.
+type counter struct {
+	up   int64
+	down int64
 }
 
-// New starts sampling the given network interface in the background.
-func New(device string) *Sampler {
-	s := &Sampler{device: device, samples: make([]Sample, 0, historyLen)}
-	go s.run()
+// liveConn is one connection of a single sampling pass.
+type liveConn struct {
+	id     string
+	up     int64
+	down   int64
+	direct bool
+}
+
+// Sampler records the throughput of proxied connections once per second
+// from the moment it starts, so a chart always has history ready when a
+// client asks. It reads the kernel connection table instead of an
+// interface counter, so traffic that goes out directly stays out.
+type Sampler struct {
+	mu        sync.Mutex
+	samples   []Sample
+	upTotal   int64
+	downTotal int64
+	last      map[string]counter
+}
+
+// New starts sampling in the background and stops when ctx is done.
+func New(ctx context.Context) *Sampler {
+	s := &Sampler{samples: make([]Sample, 0, historyLen), last: map[string]counter{}}
+	go s.run(ctx)
 	return s
 }
 
@@ -49,65 +67,74 @@ func New(device string) *Sampler {
 func (s *Sampler) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := Snapshot{
-		Samples: append([]Sample(nil), s.samples...),
-		RxTotal: s.rxTotal,
-		TxTotal: s.txTotal,
+	return Snapshot{
+		Samples:   append([]Sample(nil), s.samples...),
+		UpTotal:   s.upTotal,
+		DownTotal: s.downTotal,
 	}
-	return out
 }
 
-func (s *Sampler) run() {
+// IsDirect reports whether a connection chain ends at the direct adapter.
+func IsDirect(chain constant.Chain) bool {
+	return chain.Last() == directOutbound
+}
+
+func (s *Sampler) run(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	for range ticker.C {
-		s.sample()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.sample()
+		}
 	}
 }
 
+// sample diffs the cumulative byte count of every live connection against
+// the previous pass and keeps the part a proxied connection moved. A
+// connection of the first pass only sets its baseline.
 func (s *Sampler) sample() {
-	rx, okRx := s.readCounter("rx_bytes")
-	tx, okTx := s.readCounter("tx_bytes")
+	live := collect()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !okRx || !okTx {
-		if len(s.samples) > 0 || s.seen {
-			s.samples = append(s.samples, Sample{})
-			s.trim()
-		}
-		s.seen = false
-		return
-	}
 	sample := Sample{}
-	if s.seen {
-		sample.Rx = max(rx-s.rxLast, 0)
-		sample.Tx = max(tx-s.txLast, 0)
-		s.rxTotal += sample.Rx
-		s.txTotal += sample.Tx
+	next := make(map[string]counter, len(live))
+	for _, c := range live {
+		next[c.id] = counter{up: c.up, down: c.down}
+		prev, ok := s.last[c.id]
+		if !ok || c.direct {
+			continue
+		}
+		sample.Up += max(c.up-prev.up, 0)
+		sample.Down += max(c.down-prev.down, 0)
 	}
-	s.seen = true
-	s.rxLast = rx
-	s.txLast = tx
+	s.last = next
+	s.upTotal += sample.Up
+	s.downTotal += sample.Down
 	s.samples = append(s.samples, sample)
-	s.trim()
-}
-
-func (s *Sampler) trim() {
 	if len(s.samples) > historyLen {
 		s.samples = s.samples[len(s.samples)-historyLen:]
 	}
 }
 
-// readCounter reads one raw kernel traffic counter of the sampled
-// interface.
-func (s *Sampler) readCounter(name string) (int64, bool) {
-	data, err := os.ReadFile(filepath.Join("/sys/class/net", s.device, "statistics", name))
-	if err != nil {
-		return 0, false
-	}
-	value, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
-	if err != nil {
-		return 0, false
-	}
-	return value, true
+// collect reads the byte count and the chain of every live connection from
+// the kernel connection table.
+func collect() []liveConn {
+	out := make([]liveConn, 0, 64)
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
+		info := c.Info()
+		if info == nil {
+			return true
+		}
+		out = append(out, liveConn{
+			id:     c.ID(),
+			up:     info.UploadTotal.Load(),
+			down:   info.DownloadTotal.Load(),
+			direct: IsDirect(info.Chain),
+		})
+		return true
+	})
+	return out
 }

@@ -9,7 +9,8 @@ px 是个极简 [mihomo](https://github.com/MetaCubeX/mihomo) 控制器。单个
 - **订阅配置**：按链接添加
 - **节点切换**：选中的节点写入所有包含它的代理分组
 - **TUN**：`px0` 网卡，自动路由加 DNS 劫持，另开混合 HTTP 与 SOCKS 端口
-- **流量图表**：守护进程启动即记录吞吐，首页图表显示
+- **流量图表**：守护进程启动即记录代理吞吐，首页图表显示
+- **连接表**：`px connections` 打印实时连接，含命中规则和链路
 - **TUI**：全屏帮助页、带预览的多列浏览器、快捷键可配置、中英双语
 - **状态**：一个 JSON 文件保存全部状态
 
@@ -34,10 +35,13 @@ go build -ldflags="-s -w" .
 | `px run [--config <path>]` | 前台运行守护进程 |
 | `px install [--config <path>]` | 注册并启动 systemd 服务 |
 | `px uninstall` | 停止并删除 systemd 服务 |
+| `px connections` | 列出实时连接、命中规则和链路 |
 | `-h`、`--help` | 显示帮助页 |
 | `-v`、`-V`、`--version` | 显示版本号 |
 
-`run`、`install`、`uninstall` 需要 root，TUI 不需要。
+`run`、`install`、`uninstall` 需要 root，TUI 和 `connections` 不需要。
+
+`px connections` 支持 4 个选项：`-n <count>` 限制条数，`--json` 输出一个 JSON 数组，`--direct` 与 `--proxy` 只看一类连接。
 
 ## 配置
 

@@ -97,8 +97,8 @@ var (
 	txtStopped      = uiText{"Stopped", "已停止"}
 	txtOn           = uiText{"On", "开"}
 	txtOff          = uiText{"Off", "关"}
-	txtUpload       = uiText{"Upload", "上传"}
-	txtDownload     = uiText{"Download", "下载"}
+	txtUpload       = uiText{"Proxy Upload", "代理上传"}
+	txtDownload     = uiText{"Proxy Download", "代理下载"}
 
 	txtSortRegion  = uiText{"Region", "按地区"}
 	txtSortDefault = uiText{"Default", "默认"}

@@ -6,18 +6,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/tunnel/statistic"
 
 	"px/internal/core"
 	"px/internal/geo"
@@ -102,7 +107,7 @@ func open(ctx context.Context, configPath string) (*Daemon, error) {
 		ctx:        ctx,
 		configPath: configPath,
 		geoDir:     filepath.Join(state.Dir(configPath), "mihomo"),
-		traffic:    traffic.New("px0"),
+		traffic:    traffic.New(ctx),
 	}
 	if err := core.Init(d.geoDir); err != nil {
 		return nil, err
@@ -138,6 +143,8 @@ func (d *Daemon) handle(req ipc.Request, report func(string)) ipc.Response {
 		return okResponse(d.status())
 	case ipc.CmdTraffic:
 		return okResponse(d.traffic.Snapshot())
+	case ipc.CmdConnections:
+		return okResponse(d.connections())
 	case ipc.CmdNodes:
 		d.mu.RLock()
 		defer d.mu.RUnlock()
@@ -398,12 +405,7 @@ func (d *Daemon) selectNode(name, node string) error {
 
 // containsNode reports whether the node is one of the names.
 func containsNode(names []string, node string) bool {
-	for _, name := range names {
-		if name == node {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(names, node)
 }
 
 // nodesInfo resolves the node list of one profile without loading it into
@@ -548,9 +550,7 @@ func (d *Daemon) applyProfileLocked(name string, data []byte) error {
 	running := d.running
 	selected := map[string]string{}
 	if i := d.st.Find(name); i >= 0 {
-		for group, node := range d.st.Profiles[i].Selected {
-			selected[group] = node
-		}
+		maps.Copy(selected, d.st.Profiles[i].Selected)
 	}
 	d.mu.RUnlock()
 	if port > 0 && !running && !portFree(port) {
@@ -608,6 +608,47 @@ func (d *Daemon) status() ipc.Status {
 		}
 	}
 	return st
+}
+
+// connections reads the live connection table of the kernel and returns it
+// sorted by the download count, the largest connection first.
+func (d *Daemon) connections() ipc.ConnectionsInfo {
+	out := ipc.ConnectionsInfo{Connections: []ipc.ConnectionInfo{}}
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
+		info := c.Info()
+		if info == nil {
+			return true
+		}
+		out.Connections = append(out.Connections, ipc.ConnectionInfo{
+			ID:       c.ID(),
+			Network:  info.Metadata.NetWork.String(),
+			Host:     destination(info.Metadata),
+			Process:  info.Metadata.Process,
+			Rule:     info.Rule,
+			Payload:  info.RulePayload,
+			Chain:    append([]string(nil), info.Chain...),
+			Upload:   info.UploadTotal.Load(),
+			Download: info.DownloadTotal.Load(),
+			Direct:   traffic.IsDirect(info.Chain),
+		})
+		return true
+	})
+	sort.Slice(out.Connections, func(i, j int) bool {
+		if out.Connections[i].Download != out.Connections[j].Download {
+			return out.Connections[i].Download > out.Connections[j].Download
+		}
+		return out.Connections[i].Host < out.Connections[j].Host
+	})
+	return out
+}
+
+// destination names where a connection goes, the sniffed host when the
+// kernel has one and the remote address otherwise.
+func destination(meta *constant.Metadata) string {
+	if meta.Host != "" {
+		return meta.Host
+	}
+	return net.JoinHostPort(meta.DstIP.String(), strconv.Itoa(int(meta.DstPort)))
 }
 
 // warnTun logs a notice when TUN is requested but the device is not

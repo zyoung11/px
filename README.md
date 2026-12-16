@@ -9,7 +9,8 @@ px is a minimal [mihomo](https://github.com/MetaCubeX/mihomo) controller. One bi
 - **Profiles**: add subscriptions by link
 - **TUN**: `px0` with auto route and DNS hijack, plus a mixed HTTP and SOCKS port
 - **Node switching**: a picked node is set on every proxy group that contains it
-- **Traffic charts**: throughput recorded from startup, shown on the Home page
+- **Traffic charts**: proxied throughput recorded from startup, shown on the Home page
+- **Connections**: `px connections` prints the live connection table with the matched rule and the chain
 - **TUI**: full screen help, multi column browser with preview, configurable keys, English and Chinese
 - **State**: one JSON file stores all state
 
@@ -34,10 +35,13 @@ go build -ldflags="-s -w" .
 | `px run [--config <path>]` | Run the daemon in the foreground |
 | `px install [--config <path>]` | Register and start the systemd service |
 | `px uninstall` | Stop and remove the systemd service |
+| `px connections` | List the live connections with the matched rule and the chain |
 | `-h`, `--help` | Show the help page |
 | `-v`, `-V`, `--version` | Show the version |
 
-`run`, `install` and `uninstall` require root. The TUI does not.
+`run`, `install` and `uninstall` require root. The TUI and `connections` do not.
+
+`px connections` takes 4 options: `-n <count>` caps the rows, `--json` prints one JSON array, `--direct` and `--proxy` show one class of connections.
 
 ## Configuration
 

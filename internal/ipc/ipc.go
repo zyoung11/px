@@ -15,19 +15,20 @@ const SocketPath = "/tmp/px.sock"
 
 // Command names accepted by the daemon.
 const (
-	CmdStatus     = "status"
-	CmdAdd        = "add"
-	CmdSync       = "sync"
-	CmdDelete     = "delete"
-	CmdActivate   = "activate"
-	CmdSelect     = "select"
-	CmdDelay      = "delay"
-	CmdDelayNodes = "delay-nodes"
-	CmdNodes      = "nodes"
-	CmdTraffic    = "traffic"
-	CmdUI         = "ui"
-	CmdStart      = "start"
-	CmdStop       = "stop"
+	CmdStatus      = "status"
+	CmdAdd         = "add"
+	CmdSync        = "sync"
+	CmdDelete      = "delete"
+	CmdActivate    = "activate"
+	CmdSelect      = "select"
+	CmdDelay       = "delay"
+	CmdDelayNodes  = "delay-nodes"
+	CmdNodes       = "nodes"
+	CmdTraffic     = "traffic"
+	CmdUI          = "ui"
+	CmdStart       = "start"
+	CmdStop        = "stop"
+	CmdConnections = "connections"
 )
 
 // Request is one newline framed command from the TUI to the daemon.
@@ -74,6 +75,25 @@ type NodeInfo struct {
 type NodesInfo struct {
 	Nodes    []NodeInfo `json:"nodes"`
 	Selected string     `json:"selected"`
+}
+
+// ConnectionInfo is one live connection of the kernel connection table.
+type ConnectionInfo struct {
+	ID       string   `json:"id"`
+	Network  string   `json:"network"`
+	Host     string   `json:"host"`
+	Process  string   `json:"process,omitempty"`
+	Rule     string   `json:"rule"`
+	Payload  string   `json:"payload"`
+	Chain    []string `json:"chain"`
+	Upload   int64    `json:"upload"`
+	Download int64    `json:"download"`
+	Direct   bool     `json:"direct"`
+}
+
+// ConnectionsInfo is the live connection table of one snapshot.
+type ConnectionsInfo struct {
+	Connections []ConnectionInfo `json:"connections"`
 }
 
 // GroupInfo is one proxy group in a status snapshot.

@@ -189,11 +189,11 @@ func (h *Home) View() {
 	h.drawStatus(&buf, boxX, top, blockW)
 	chartTop := top + panelH + 1
 	if stacked {
-		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, t(txtUpload), colUpload, h.txSeries())
-		h.drawPanel(&buf, boxX, chartTop+chartH+1, chartW, chartH, t(txtDownload), colDownload, h.rxSeries())
+		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, t(txtUpload), colUpload, h.upSeries())
+		h.drawPanel(&buf, boxX, chartTop+chartH+1, chartW, chartH, t(txtDownload), colDownload, h.downSeries())
 	} else {
-		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, t(txtUpload), colUpload, h.txSeries())
-		h.drawPanel(&buf, boxX+chartW+1, chartTop, chartW, chartH, t(txtDownload), colDownload, h.rxSeries())
+		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, t(txtUpload), colUpload, h.upSeries())
+		h.drawPanel(&buf, boxX+chartW+1, chartTop, chartW, chartH, t(txtDownload), colDownload, h.downSeries())
 	}
 
 	hint := truncateStyled(h.footerLine(), w)
@@ -449,20 +449,20 @@ func drawBorderRow(buf *strings.Builder, x, y, inner int, text, left, right stri
 		y, x, left, strings.Repeat("─", l), text, strings.Repeat("─", r), right)
 }
 
-// txSeries returns the upload samples in bytes per second.
-func (h *Home) txSeries() []float64 {
+// upSeries returns the upload samples of proxied traffic in bytes per second.
+func (h *Home) upSeries() []float64 {
 	out := make([]float64, 0, len(h.traffic.Samples))
 	for _, s := range h.traffic.Samples {
-		out = append(out, float64(s.Tx))
+		out = append(out, float64(s.Up))
 	}
 	return out
 }
 
-// rxSeries returns the download samples in bytes per second.
-func (h *Home) rxSeries() []float64 {
+// downSeries returns the download samples of proxied traffic in bytes per second.
+func (h *Home) downSeries() []float64 {
 	out := make([]float64, 0, len(h.traffic.Samples))
 	for _, s := range h.traffic.Samples {
-		out = append(out, float64(s.Rx))
+		out = append(out, float64(s.Down))
 	}
 	return out
 }
