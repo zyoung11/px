@@ -9,21 +9,29 @@ import (
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
-// Sample is one second of proxied throughput in bytes. A connection the
-// kernel carries directly never contributes to it.
+// Sample is the throughput of one sampling step in bytes, one pair for the
+// connections a proxy carries and one pair for every connection.
 type Sample struct {
-	Up   int64 `json:"up"`
-	Down int64 `json:"down"`
+	ProxyUp   int64 `json:"proxy_up"`
+	ProxyDown int64 `json:"proxy_down"`
+	AllUp     int64 `json:"all_up"`
+	AllDown   int64 `json:"all_down"`
 }
 
-// Snapshot is one view of the recorded proxy traffic history, oldest first.
+// Snapshot is one view of the recorded traffic history, oldest first.
 type Snapshot struct {
-	Samples   []Sample `json:"samples"`
-	UpTotal   int64    `json:"up_total"`
-	DownTotal int64    `json:"down_total"`
+	Samples      []Sample `json:"samples"`
+	ProxyUpTotal int64    `json:"proxy_up_total"`
+	ProxyDownTot int64    `json:"proxy_down_total"`
+	AllUpTotal   int64    `json:"all_up_total"`
+	AllDownTotal int64    `json:"all_down_total"`
 }
 
-// historyLen is the number of one second samples the sampler keeps.
+// sampleStep is the interval between two samples.
+const sampleStep = 250 * time.Millisecond
+
+// historyLen is the number of samples the sampler keeps. The widest chart at
+// the largest chart width asks for 400 of them, so 600 leave room to spare.
 const historyLen = 600
 
 // directOutbound is the name the kernel gives the adapter that reaches a
@@ -44,15 +52,17 @@ type liveConn struct {
 	direct bool
 }
 
-// Sampler records the throughput of proxied connections once per second
-// from the moment it starts, so a chart always has history ready when a
-// client asks. It reads the kernel connection table instead of an
-// interface counter, so traffic that goes out directly stays out.
+// Sampler records the throughput of proxied connections on a fixed step from
+// the moment it starts, so a chart always has history ready when a client
+// asks. It reads the kernel connection table instead of an interface counter,
+// so traffic that goes out directly stays out.
 type Sampler struct {
 	mu        sync.Mutex
 	samples   []Sample
 	upTotal   int64
 	downTotal int64
+	allUp     int64
+	allDown   int64
 	last      map[string]counter
 }
 
@@ -68,9 +78,11 @@ func (s *Sampler) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return Snapshot{
-		Samples:   append([]Sample(nil), s.samples...),
-		UpTotal:   s.upTotal,
-		DownTotal: s.downTotal,
+		Samples:      append([]Sample(nil), s.samples...),
+		ProxyUpTotal: s.upTotal,
+		ProxyDownTot: s.downTotal,
+		AllUpTotal:   s.allUp,
+		AllDownTotal: s.allDown,
 	}
 }
 
@@ -80,7 +92,7 @@ func IsDirect(chain constant.Chain) bool {
 }
 
 func (s *Sampler) run(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(sampleStep)
 	defer ticker.Stop()
 	for {
 		select {
@@ -104,15 +116,24 @@ func (s *Sampler) sample() {
 	for _, c := range live {
 		next[c.id] = counter{up: c.up, down: c.down}
 		prev, ok := s.last[c.id]
-		if !ok || c.direct {
+		if !ok {
 			continue
 		}
-		sample.Up += max(c.up-prev.up, 0)
-		sample.Down += max(c.down-prev.down, 0)
+		up := max(c.up-prev.up, 0)
+		down := max(c.down-prev.down, 0)
+		sample.AllUp += up
+		sample.AllDown += down
+		if c.direct {
+			continue
+		}
+		sample.ProxyUp += up
+		sample.ProxyDown += down
 	}
 	s.last = next
-	s.upTotal += sample.Up
-	s.downTotal += sample.Down
+	s.upTotal += sample.ProxyUp
+	s.downTotal += sample.ProxyDown
+	s.allUp += sample.AllUp
+	s.allDown += sample.AllDown
 	s.samples = append(s.samples, sample)
 	if len(s.samples) > historyLen {
 		s.samples = s.samples[len(s.samples)-historyLen:]

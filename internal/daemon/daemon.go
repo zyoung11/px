@@ -168,7 +168,7 @@ func (d *Daemon) handle(req ipc.Request, report func(string)) ipc.Response {
 	case ipc.CmdDelayNodes:
 		return d.delayNodes(req.Params["targets"])
 	case ipc.CmdUI:
-		err = d.saveUI(req.Params["sort"], req.Params["page"], req.Params["align"], req.Params["browse"])
+		err = d.saveUI(req.Params["sort"], req.Params["page"], req.Params["align"], req.Params["browse"], req.Params["scope"])
 	case ipc.CmdStart:
 		err = d.start()
 	case ipc.CmdStop:
@@ -333,7 +333,7 @@ func (d *Daemon) activate(name string, report func(string)) error {
 // selectNode switches every selectable group that carries the node and
 // records the choice per group.
 // saveUI records the TUI preferences in the state file.
-func (d *Daemon) saveUI(sortParam, pageParam, alignParam, browseParam string) error {
+func (d *Daemon) saveUI(sortParam, pageParam, alignParam, browseParam, scopeParam string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if v, err := strconv.Atoi(sortParam); err == nil {
@@ -344,6 +344,9 @@ func (d *Daemon) saveUI(sortParam, pageParam, alignParam, browseParam string) er
 	}
 	if v, err := strconv.Atoi(alignParam); err == nil {
 		d.st.Align = v == 1
+	}
+	if scopeParam != "" {
+		d.st.ChartScope = scopeParam
 	}
 	if browseParam != "" {
 		var browse state.BrowseState
@@ -573,21 +576,23 @@ func (d *Daemon) applyProfileLocked(name string, data []byte) error {
 
 func (d *Daemon) status() ipc.Status {
 	st := ipc.Status{
-		Running:    d.running,
-		Tun:        d.running && core.TunUp(),
-		Port:       d.st.Port,
-		ChartWidth: d.st.ChartWidth,
-		Enabled:    d.st.Enabled,
-		Active:     d.st.Active,
-		DelayURL:   d.st.DelayURL,
-		Lang:       d.st.Lang,
-		Sort:       d.st.Sort,
-		Align:      d.st.Align,
-		Browse:     d.st.Browse,
-		Page:       d.st.Page,
-		Keys:       d.st.Keys,
-		Profiles:   []ipc.ProfileInfo{},
-		Groups:     []ipc.GroupInfo{},
+		Running:      d.running,
+		Tun:          d.running && core.TunUp(),
+		Port:         d.st.Port,
+		ChartWidth:   d.st.ChartWidth,
+		ChartSymbols: d.st.ChartSymbols,
+		ChartScope:   d.st.ChartScope,
+		Enabled:      d.st.Enabled,
+		Active:       d.st.Active,
+		DelayURL:     d.st.DelayURL,
+		Lang:         d.st.Lang,
+		Sort:         d.st.Sort,
+		Align:        d.st.Align,
+		Browse:       d.st.Browse,
+		Page:         d.st.Page,
+		Keys:         d.st.Keys,
+		Profiles:     []ipc.ProfileInfo{},
+		Groups:       []ipc.GroupInfo{},
 	}
 	for _, p := range d.st.Profiles {
 		info := ipc.ProfileInfo{

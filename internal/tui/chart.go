@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"px/internal/state"
 )
 
 // fmtBytes formats a byte count the way amdtop shows traffic values.
@@ -48,53 +50,136 @@ func fmtRate(b float64) (string, string) {
 	}
 }
 
-// miniChart renders one filled history chart in half height block
-// characters, the same drawing amdtop uses.
-func miniChart(data []float64, width, height int, maxVal float64) string {
-	if len(data) == 0 || width <= 0 || height <= 0 || maxVal <= 0 {
+// brailleBase is the first code point of the braille pattern block. One cell
+// sets its dots by adding bit masks to it.
+const brailleBase = 0x2800
+
+// brailleRows and blockRows are the vertical positions one cell holds, four dot
+// rows for braille and two half rows for block. A bar fills the bottom
+// positions of a cell before the ones above them.
+const (
+	brailleRows = 4
+	blockRows   = 2
+)
+
+// brailleSamplesPerCell and blockSamplesPerCell are the sample columns one cell
+// carries, two for braille and one for block.
+const (
+	blockSamplesPerCell   = 1
+	brailleSamplesPerCell = 2
+)
+
+// brailleLeft and brailleRight list the dot bits one column lights per fill
+// level, level counting the rows a bar covers from the bottom of the column.
+// The left column runs dots 1, 2, 3 and 7 from the top down, the right column
+// dots 4, 5, 6 and 8, so the bottom dot of a column is 0x40 on the left and
+// 0x80 on the right. Every entry is a run of dots standing on the bottom of the
+// cell, so no glyph these two tables produce can leave an empty position under
+// a lit one.
+var (
+	brailleLeft  = [brailleRows + 1]rune{0x00, 0x40, 0x44, 0x46, 0x47}
+	brailleRight = [brailleRows + 1]rune{0x00, 0x80, 0xA0, 0xB0, 0xB8}
+)
+
+// miniChart renders one history chart. Block draws one sample and two vertical
+// positions per cell, braille two samples and four dot positions per cell. The
+// scale comes from the samples the chart draws, so a peak outside the window
+// never flattens the bars inside it.
+func miniChart(data []float64, width, height int, symbols string) string {
+	if len(data) == 0 || width <= 0 || height <= 0 {
 		return ""
 	}
-	n := len(data)
-	offset := 0
-	if n > width {
-		data = data[n-width:]
-		n = width
-	} else {
-		offset = width - n
+	perCell := cellSamples(symbols)
+	visible := visibleSamples(data, width*perCell)
+	maxVal := chartMax(visible)
+	fills := fillHeights(visible, maxVal, width*perCell, height*perCell)
+	if perCell == brailleSamplesPerCell {
+		return brailleChart(fills, width, height)
 	}
+	return blockChart(fills, width, height)
+}
 
-	vRes := height * 2
-	pixels := make([][]bool, vRes)
-	for y := range pixels {
-		pixels[y] = make([]bool, width)
+// cellSamples is the number of sample columns one cell of a chart carries.
+func cellSamples(symbols string) int {
+	if symbols == state.ChartBraille {
+		return brailleSamplesPerCell
 	}
+	return blockSamplesPerCell
+}
 
+// visibleSamples keeps the newest samples a chart of the given column count
+// draws.
+func visibleSamples(data []float64, cols int) []float64 {
+	if len(data) <= cols {
+		return data
+	}
+	return data[len(data)-cols:]
+}
+
+// recentRate averages the last second of samples, so the rate label does not
+// jump on the sampling step of a quarter of a second.
+func recentRate(data []float64) float64 {
+	n := min(len(data), rateSamples)
+	if n == 0 {
+		return 0
+	}
+	sum := 0.0
+	for _, v := range data[len(data)-n:] {
+		sum += v
+	}
+	return sum / float64(n)
+}
+
+// fillHeights returns how many vertical positions of the cell grid one sample
+// column covers, counted from the bottom row of the grid. Samples shorter than
+// the column count sit at the right end of the grid.
+func fillHeights(data []float64, maxVal float64, cols, gridRows int) []int {
+	fills := make([]int, cols)
+	n := min(len(data), cols)
 	for x := range n {
-		v := max(0, math.Min(maxVal, data[x]))
-		if v <= 0 {
-			continue
-		}
-		topY := vRes - 1 - int(v/maxVal*float64(vRes-1))
-		topY = max(topY, 0)
-		for dy := range vRes - topY {
-			pixels[topY+dy][offset+x] = true
-		}
+		v := max(0, math.Min(maxVal, data[len(data)-n+x]))
+		fills[cols-n+x] = int(math.Round(v / maxVal * float64(gridRows)))
 	}
+	return fills
+}
 
+// cellLevel returns how many vertical positions one cell covers, a cell taking
+// its bottom positions first.
+func cellLevel(fill, cellFromBottom, rows int) int {
+	return max(0, min(fill-cellFromBottom*rows, rows))
+}
+
+// brailleChart draws one cell per two sample columns, the left column carrying
+// one sample and the right column the next. A cell takes its glyph from the two
+// fill levels, so a column of dots always stands on the bottom of its cell.
+func brailleChart(fills []int, width, height int) string {
 	var sb strings.Builder
 	for row := range height {
-		topRow := row * 2
-		botRow := row*2 + 1
-		for x := range width {
-			top := pixels[topRow][x]
-			bot := botRow < vRes && pixels[botRow][x]
-			switch {
-			case top && bot:
-				sb.WriteRune('█')
-			case top && !bot:
-				sb.WriteRune('▀')
-			case !top && bot:
-				sb.WriteRune('▄')
+		fromBottom := height - 1 - row
+		for col := range width {
+			left := brailleLeft[cellLevel(fills[col*2], fromBottom, brailleRows)]
+			right := brailleRight[cellLevel(fills[col*2+1], fromBottom, brailleRows)]
+			sb.WriteRune(brailleBase + left + right)
+		}
+		if row < height-1 {
+			sb.WriteRune('\n')
+		}
+	}
+	return sb.String()
+}
+
+// blockChart draws one cell per sample column, the bottom half of a cell
+// filling before the top one.
+func blockChart(fills []int, width, height int) string {
+	var sb strings.Builder
+	for row := range height {
+		fromBottom := height - 1 - row
+		for col := range width {
+			switch cellLevel(fills[col], fromBottom, blockRows) {
+			case blockRows:
+				sb.WriteRune('\u2588')
+			case 1:
+				sb.WriteRune('\u2584')
 			default:
 				sb.WriteRune(' ')
 			}
@@ -145,6 +230,9 @@ func rampRGB(t float64) string {
 		from[1]+int(float64(to[1]-from[1])*t),
 		from[2]+int(float64(to[2]-from[2])*t))
 }
+
+// rateSamples is the number of samples the rate label averages.
+const rateSamples = 4
 
 // chartMax returns the scale of a chart: the peak sample rounded up to a
 // readable value and never below one kilobyte per second.

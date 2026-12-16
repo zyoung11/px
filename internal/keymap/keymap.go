@@ -23,7 +23,8 @@ type GlobalKeymap struct {
 
 // HomeKeymap holds keybindings specific to the Home page.
 type HomeKeymap struct {
-	ToggleKernel Key
+	ToggleKernel  Key
+	ToggleTraffic Key
 }
 
 // LibraryKeymap holds keybindings specific to the Library page.
@@ -70,7 +71,8 @@ func DefaultKeymap() Keymap {
 			SwitchToLibrary: Key{"2"},
 		},
 		Home: HomeKeymap{
-			ToggleKernel: Key{"space", "enter"},
+			ToggleKernel:  Key{"space", "enter"},
+			ToggleTraffic: Key{"p"},
 		},
 		Library: LibraryKeymap{
 			NavUp:         Key{"k", "w", "up"},
@@ -116,7 +118,8 @@ func AsOverrides(k Keymap) *Overrides {
 			"SwitchToLibrary": k.Global.SwitchToLibrary,
 		},
 		Home: map[string][]string{
-			"ToggleKernel": k.Home.ToggleKernel,
+			"ToggleKernel":  k.Home.ToggleKernel,
+			"ToggleTraffic": k.Home.ToggleTraffic,
 		},
 		Library: map[string][]string{
 			"NavUp":         k.Library.NavUp,
@@ -158,6 +161,7 @@ func Merge(k Keymap, o *Overrides) Keymap {
 	set(&k.Global.SwitchToHome, o.Global["SwitchToHome"])
 	set(&k.Global.SwitchToLibrary, o.Global["SwitchToLibrary"])
 	set(&k.Home.ToggleKernel, o.Home["ToggleKernel"])
+	set(&k.Home.ToggleTraffic, o.Home["ToggleTraffic"])
 	set(&k.Library.NavUp, o.Library["NavUp"])
 	set(&k.Library.NavDown, o.Library["NavDown"])
 	set(&k.Library.NavEnterDir, o.Library["NavEnterDir"])

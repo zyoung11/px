@@ -105,6 +105,10 @@ func (h *Home) Modal() bool {
 
 // HandleKey processes one key on the Home page.
 func (h *Home) HandleKey(key rune) {
+	if IsKey(key, keymap.Home.ToggleTraffic) {
+		h.toggleScope()
+		return
+	}
 	if !IsKey(key, keymap.Home.ToggleKernel) {
 		return
 	}
@@ -122,6 +126,18 @@ func (h *Home) HandleKey(key rune) {
 	h.View()
 }
 
+// toggleScope switches the two charts between proxied traffic and every
+// connection, and stores the choice in the state file.
+func (h *Home) toggleScope() {
+	if h.status.ChartScope == state.ChartScopeAll {
+		h.status.ChartScope = state.ChartScopeProxy
+	} else {
+		h.status.ChartScope = state.ChartScopeAll
+	}
+	_ = command(ipc.CmdUI, map[string]string{"scope": h.status.ChartScope})
+	h.View()
+}
+
 // footerLine returns the bottom line of the page.
 func (h *Home) footerLine() string {
 	if h.app.busy {
@@ -129,6 +145,7 @@ func (h *Home) footerLine() string {
 	}
 	return joinHints(
 		hintItem(hintKeys(keymap.Home.ToggleKernel), txtHintStart),
+		hintItem(hintKeys(keymap.Home.ToggleTraffic), txtHintScope),
 		hintItem(hintKeys(keymap.Global.CyclePages), txtHintPages),
 		hintItem(hintKeys(keymap.Global.ShowHelp), txtHintHelp),
 	)
@@ -187,13 +204,14 @@ func (h *Home) View() {
 	top := 1 + max((hgt-1-(panelH+1+chartsH))/2, 0)
 
 	h.drawStatus(&buf, boxX, top, blockW)
+	upload, download := h.chartLabels()
 	chartTop := top + panelH + 1
 	if stacked {
-		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, t(txtUpload), colUpload, h.upSeries())
-		h.drawPanel(&buf, boxX, chartTop+chartH+1, chartW, chartH, t(txtDownload), colDownload, h.downSeries())
+		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, upload, colUpload, h.upSeries())
+		h.drawPanel(&buf, boxX, chartTop+chartH+1, chartW, chartH, download, colDownload, h.downSeries())
 	} else {
-		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, t(txtUpload), colUpload, h.upSeries())
-		h.drawPanel(&buf, boxX+chartW+1, chartTop, chartW, chartH, t(txtDownload), colDownload, h.downSeries())
+		h.drawPanel(&buf, boxX, chartTop, chartW, chartH, upload, colUpload, h.upSeries())
+		h.drawPanel(&buf, boxX+chartW+1, chartTop, chartW, chartH, download, colDownload, h.downSeries())
 	}
 
 	hint := truncateStyled(h.footerLine(), w)
@@ -416,12 +434,9 @@ func (h *Home) drawPanel(buf *strings.Builder, x, top, width, height int, label,
 	if inner < 8 || height < 4 {
 		return
 	}
-	current := 0.0
-	if len(data) > 0 {
-		current = data[len(data)-1]
-	}
+	current := recentRate(data)
 	drawBorderRow(buf, x, top, inner, accent+" "+label+" \x1b[0m", "┌", "┐")
-	chart := miniChart(data, inner, height-2, chartMax(data))
+	chart := miniChart(data, inner, height-2, h.status.ChartSymbols)
 	lines := strings.Split(chart, "\n")
 	for row := range height - 2 {
 		line := ""
@@ -449,20 +464,38 @@ func drawBorderRow(buf *strings.Builder, x, y, inner int, text, left, right stri
 		y, x, left, strings.Repeat("─", l), text, strings.Repeat("─", r), right)
 }
 
-// upSeries returns the upload samples of proxied traffic in bytes per second.
+// chartLabels returns the two panel titles of the current traffic scope.
+func (h *Home) chartLabels() (string, string) {
+	if h.status.ChartScope == state.ChartScopeAll {
+		return t(txtAllUpload), t(txtAllDownload)
+	}
+	return t(txtUpload), t(txtDownload)
+}
+
+// upSeries returns the upload samples of the current traffic scope in bytes
+// per second.
 func (h *Home) upSeries() []float64 {
 	out := make([]float64, 0, len(h.traffic.Samples))
 	for _, s := range h.traffic.Samples {
-		out = append(out, float64(s.Up))
+		if h.status.ChartScope == state.ChartScopeAll {
+			out = append(out, float64(s.AllUp))
+			continue
+		}
+		out = append(out, float64(s.ProxyUp))
 	}
 	return out
 }
 
-// downSeries returns the download samples of proxied traffic in bytes per second.
+// downSeries returns the download samples of the current traffic scope in
+// bytes per second.
 func (h *Home) downSeries() []float64 {
 	out := make([]float64, 0, len(h.traffic.Samples))
 	for _, s := range h.traffic.Samples {
-		out = append(out, float64(s.Down))
+		if h.status.ChartScope == state.ChartScopeAll {
+			out = append(out, float64(s.AllDown))
+			continue
+		}
+		out = append(out, float64(s.ProxyDown))
 	}
 	return out
 }

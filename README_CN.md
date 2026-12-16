@@ -52,6 +52,7 @@ go build -ldflags="-s -w" .
 | `port` | `17890` | 混合 HTTP 与 SOCKS 监听端口 |
 | `delay_url` | `http://www.gstatic.com/generate_204` | 延迟测试目标 |
 | `chart_width` | `50` | 流量图表宽度，20 至 200（含） |
+| `chart_symbols` | `block` | 图表字符，`block` 每格 1 个实心采样点，`braille` 每格 2 个点阵采样点 |
 | `lang` | `en` | 界面语言，`en` 或 `zh` |
 | `sort` | `0` | 节点排序，`0` 按地区，`1` 配置顺序 |
 | `align` | `false` | 节点列对齐 |

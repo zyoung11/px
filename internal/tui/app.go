@@ -29,6 +29,12 @@ type event struct {
 	done     func(error)
 }
 
+// tickStep is the interval of the event loop ticker.
+const tickStep = 100 * time.Millisecond
+
+// refreshTicks is the number of ticks between two Home page refreshes.
+const refreshTicks = 5
+
 // spinFrames are the spinner glyphs cycled while loading.
 const spinFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
@@ -145,7 +151,7 @@ func Run() error {
 	}
 
 	keys := readKeys()
-	ticker := time.NewTicker(100 * time.Millisecond)
+	ticker := time.NewTicker(tickStep)
 	defer ticker.Stop()
 	winch := term.Winch()
 
@@ -168,7 +174,7 @@ func Run() error {
 				app.redrawBottom()
 			}
 			app.tick++
-			if app.tick%10 == 0 {
+			if app.tick%refreshTicks == 0 {
 				if _, isHome := app.pages[app.current].(*Home); isHome && !app.helpOpen && !app.confirmQuit {
 					home.refreshAsync()
 				}
@@ -268,6 +274,10 @@ func (a *App) saveUI() {
 	sortMode := 0
 	align := 0
 	browse := ""
+	scope := ""
+	if home, ok := a.pages[0].(*Home); ok {
+		scope = home.status.ChartScope
+	}
 	if browser, ok := a.pages[1].(*Browser); ok {
 		sortMode = browser.sortMode
 		if browser.align {
@@ -284,6 +294,7 @@ func (a *App) saveUI() {
 		"page":   itoa(a.current),
 		"align":  itoa(align),
 		"browse": browse,
+		"scope":  scope,
 	})
 }
 

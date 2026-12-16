@@ -71,6 +71,7 @@ var (
 	txtBtnCancel    = uiText{" Cancel", " 取消"}
 
 	txtHintStart  = uiText{"start", "开启"}
+	txtHintScope  = uiText{"traffic", "流量"}
 	txtHintPages  = uiText{"switch page", "换页"}
 	txtHintMove   = uiText{"move", "移动"}
 	txtHintSwitch = uiText{"switch", "切换"}
@@ -99,6 +100,8 @@ var (
 	txtOff          = uiText{"Off", "关"}
 	txtUpload       = uiText{"Proxy Upload", "代理上传"}
 	txtDownload     = uiText{"Proxy Download", "代理下载"}
+	txtAllUpload    = uiText{"All Upload", "全部上传"}
+	txtAllDownload  = uiText{"All Download", "全部下载"}
 
 	txtSortRegion  = uiText{"Region", "按地区"}
 	txtSortDefault = uiText{"Default", "默认"}

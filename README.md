@@ -52,6 +52,7 @@ Everything lives in `~/.config/px/config.json` or `/root/.config/px/config.json`
 | `port` | `17890` | Mixed HTTP and SOCKS listener port |
 | `delay_url` | `http://www.gstatic.com/generate_204` | Latency test target |
 | `chart_width` | `50` | Traffic chart width in cells, 20 to 200 |
+| `chart_symbols` | `block` | Chart glyphs, `block` for one solid sample per cell or `braille` for two dot samples |
 | `lang` | `en` | UI language, `en` or `zh` |
 | `sort` | `0` | Node sort order, `0` region and `1` config order |
 | `align` | `false` | Aligned node columns |

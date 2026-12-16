@@ -21,6 +21,30 @@ const DefaultDelayURL = "http://www.gstatic.com/generate_204"
 // omits it.
 const DefaultChartWidth = 50
 
+// Chart symbols name the glyphs the traffic charts draw with. Block draws one
+// sample and two vertical levels per cell as a solid half block column,
+// braille two samples and four levels as a dot column.
+const (
+	ChartBraille = "braille"
+	ChartBlock   = "block"
+)
+
+// DefaultChartSymbols is the symbol set the charts draw with when the JSON
+// omits it. Block is the default because a traffic chart is mostly short
+// bursts, and a braille dot column reads as a hairline for one burst.
+const DefaultChartSymbols = ChartBlock
+
+// Chart scopes name the traffic the charts draw. Proxy counts only the
+// connections a proxy carries, all counts every connection.
+const (
+	ChartScopeProxy = "proxy"
+	ChartScopeAll   = "all"
+)
+
+// DefaultChartScope is the traffic scope the charts draw with when the JSON
+// omits it.
+const DefaultChartScope = ChartScopeProxy
+
 // UserInfo is the subscription traffic accounting carried by the
 // subscription-userinfo response header, all values in bytes.
 type UserInfo struct {
@@ -63,18 +87,20 @@ type BrowseState struct {
 
 // State is the whole JSON document. The daemon is its only writer.
 type State struct {
-	Port       int           `json:"port"`
-	DelayURL   string        `json:"delay_url"`
-	ChartWidth int           `json:"chart_width"`
-	Lang       string        `json:"lang"`
-	Sort       int           `json:"sort"`
-	Align      bool          `json:"align"`
-	Browse     BrowseState   `json:"browse"`
-	Page       int           `json:"page"`
-	Keys       *KeyOverrides `json:"keys"`
-	Enabled    bool          `json:"enabled"`
-	Active     string        `json:"active"`
-	Profiles   []Profile     `json:"profiles"`
+	Port         int           `json:"port"`
+	DelayURL     string        `json:"delay_url"`
+	ChartWidth   int           `json:"chart_width"`
+	ChartSymbols string        `json:"chart_symbols"`
+	ChartScope   string        `json:"chart_scope"`
+	Lang         string        `json:"lang"`
+	Sort         int           `json:"sort"`
+	Align        bool          `json:"align"`
+	Browse       BrowseState   `json:"browse"`
+	Page         int           `json:"page"`
+	Keys         *KeyOverrides `json:"keys"`
+	Enabled      bool          `json:"enabled"`
+	Active       string        `json:"active"`
+	Profiles     []Profile     `json:"profiles"`
 }
 
 // Dir returns the directory that holds the state file and profile files.
@@ -154,6 +180,12 @@ func (st *State) applyDefaults() {
 		st.ChartWidth = DefaultChartWidth
 	}
 	st.ChartWidth = max(20, min(st.ChartWidth, 200))
+	if st.ChartSymbols != ChartBraille && st.ChartSymbols != ChartBlock {
+		st.ChartSymbols = DefaultChartSymbols
+	}
+	if st.ChartScope != ChartScopeAll {
+		st.ChartScope = DefaultChartScope
+	}
 	if st.Lang == "" {
 		st.Lang = "en"
 	}
